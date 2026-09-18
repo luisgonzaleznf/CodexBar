@@ -1,35 +1,19 @@
 ---
-summary: "Helmcode provider notes: dashboard-session setup, monthly model quotas, and prepaid balance."
+summary: "NaN Builders provider notes: dashboard-session setup, monthly model quotas, and the credential boundary."
 read_when:
-  - Adding or modifying the Helmcode provider
-  - Debugging Helmcode dashboard authentication or quota parsing
-  - Updating Helmcode monthly quota or prepaid balance display
+  - Adding or modifying the NaN Builders provider
+  - Debugging NaN Builders dashboard authentication or quota parsing
+  - Updating NaN Builders monthly quota or premium tier display
 ---
 
-# Helmcode Provider
+# NaN Builders Provider
 
-CodexBar reads the usage data shown by the Helmcode dashboards. Helmcode runs two tenants on the same platform:
-the enterprise [Helmcode Cloud](https://cloud.helmcode.com) and the community [NaN Builders](https://nan.builders)
-dashboard at [cloud.nan.builders](https://cloud.nan.builders) — NaN is Helmcode's community brand. Both tenants
-expose identical dashboard APIs. Helmcode's public inference API is OpenAI-compatible, but its API keys do not
-expose account quota or billing. The provider therefore authenticates with the user's Helmcode dashboard session
-instead of an inference key.
+CodexBar reads the usage data shown by the [NaN Builders](https://nan.builders) community dashboard at
+[cloud.nan.builders](https://cloud.nan.builders). NaN Builders is a paid membership that serves open-weight models
+under per-model monthly token allowances; it is operated by Helmcode S.L. Its inference API keys do not expose account
+quota, so the provider authenticates with the user's dashboard session instead of an inference key.
 
-## Deployment
-
-Settings → Providers → Helmcode → **Deployment** selects the tenant. **Automatic** (default) detects the tenant
-from the persisted session cache or the imported browser session; a cURL capture pasted in manual mode is also
-host-detected, and a bare Cookie header falls back to Helmcode Cloud. Pin the tenant when you want to be explicit:
-
-| Deployment | Dashboard | API host |
-| --- | --- | --- |
-| Automatic (default) | detected from the session | detected from the session |
-| Helmcode Cloud | `cloud.helmcode.com` | `cloud-api.helmcode.com` |
-| NaN Builders | `cloud.nan.builders` | `cloud-api.nan.builders` |
-
-Cookie imports are scoped to the selected deployment's domains, so a session for one tenant is never sent to the
-other. CLI users can select the tenant with `HELMCODE_DEPLOYMENT=nanbuilders` (accepts `nan`, `nan.builders`, or
-`nanbuilders`), or `HELMCODE_DEPLOYMENT=auto` to force detection.
+Helmcode's enterprise tenant (`cloud.helmcode.com`) is not supported.
 
 ## Features
 
@@ -37,85 +21,72 @@ other. CLI users can select the tenant with `HELMCODE_DEPLOYMENT=nanbuilders` (a
 - The capped model with the highest utilization as the primary usage window, with other capped models shown as named
   extra windows.
 - Reset dates follow each model's `periodEnd`, falling back to the first day of the month after `periodStart`.
-- Premium rolling-window tiers (GLM 5.3 premium) are hidden unless the subscription is premium.
-- Prepaid credit balance displayed separately in the currency returned by Helmcode (EUR when omitted). NaN Builders
-  membership has no prepaid balance.
-- Provider identity remains Helmcode-only and does not borrow account or plan data from another provider.
+- Premium rolling-window tiers (GLM 5.3 premium) are shown only when billing confirms a premium subscription.
+- Provider identity remains NaN Builders-only and does not borrow account or plan data from another provider.
 
 ## Setup
 
-1. Sign in to your dashboard in Chrome using Helmcode's email-link login: [Helmcode Cloud](https://cloud.helmcode.com)
-   or [NaN Builders](https://cloud.nan.builders).
-2. Open **Settings → Providers** and enable **Helmcode**.
-3. Leave **Deployment** on **Automatic** (it detects the tenant), or pin the tenant matching your subscription.
-4. Leave **Cookie source** on **Automatic** and refresh Helmcode from the app.
+1. Sign in to [cloud.nan.builders](https://cloud.nan.builders) in Chrome.
+2. Open **Settings → Providers** and enable **NaN Builders**.
+3. Leave **Cookie source** on **Automatic** and refresh NaN Builders from the app.
 
-Automatic cookie import is Chrome-only and runs on an explicit app refresh. After a validated refresh the dashboard
-session is persisted in the cookie cache (scoped to the selected deployment) as cookie records with path and expiry
-metadata, so later automatic refreshes — including background refreshes and the bundled CLI — reuse it without
-rereading the browser. Cached sessions keep their per-cookie scope: a cookie limited to `/api/usage` is never sent
-to billing, and an expired cookie is dropped by name. When every candidate is rejected, its cache scope is evicted
-and nothing is committed until a quota request succeeds. A legacy flat-header cache entry is treated as a miss and
-cleared. If automatic import cannot find the active session, switch to **Manual** and paste either the browser's
-`Cookie:` request header or a cURL capture from the Helmcode dashboard; a cURL capture also decides the tenant
-(host detection), so the paste is only ever sent to the dashboard it came from.
+Automatic cookie import is Chrome-only and runs only on an explicit app refresh — never for background refreshes,
+the CLI, or tests. After a validated refresh the dashboard session is persisted in the cookie cache as cookie records
+with path and expiry metadata, so later automatic refreshes — including background refreshes and the bundled CLI —
+reuse it without rereading the browser. If automatic import cannot find the active session, switch to **Manual** and
+paste either the browser's `Cookie:` request header or a cURL capture from the NaN Builders dashboard. A cURL capture
+from any other site is refused rather than sent to NaN Builders.
 
-For CLI use, set the same value in `HELMCODE_COOKIE` (plus the deployment when using NaN Builders):
+For CLI use, set the same value in `NAN_BUILDERS_COOKIE`:
 
 ```bash
-HELMCODE_COOKIE='session=...' codexbar usage --provider helmcode --source web
-HELMCODE_COOKIE='session=...' HELMCODE_DEPLOYMENT=nanbuilders codexbar usage --provider helmcode --source web
+NAN_BUILDERS_COOKIE='nan_session=...' codexbar usage --provider nanbuilders --source web
 ```
 
-CLI users can also persist the deployment in `config.json` instead of the environment variable
-(`region` carries the deployment selection: `auto` | `helmcode` | `nanBuilders`):
+## How it works
 
-```json
-{
-  "version": 1,
-  "providers": [
-    {
-      "id": "helmcode",
-      "enabled": true,
-      "region": "nanBuilders"
-    }
-  ]
-}
-```
+The provider is split between a bundled JavaScript provider and a small native adapter.
 
-## Data source
+- `Sources/CodexBarCore/Resources/Plugins/nanbuilders.ts` (transpiled to the committed `nanbuilders.js`) owns the
+  HTTP requests and parsing: `GET https://cloud-api.nan.builders/api/usage/quota` (required) and
+  `GET https://cloud-api.nan.builders/api/billing` (best-effort, premium entitlement only). Its manifest declares only
+  the `cloud-api.nan.builders` origin, no settings, and no browser-cookie capability; the script never sees a cookie.
+- `NanBuildersWebFetchStrategy` and `NanBuildersSessionTransport` own the credential:
+  - **Selection.** Manual and `NAN_BUILDERS_COOKIE` credentials keep precedence and never read or write the cache.
+    In Automatic mode the cached session is tried first, then (user-initiated app refresh only) each Chrome session.
+  - **Final-I/O boundary.** The script runs over a transport bound to one candidate session. The transport refuses any
+    request that is not HTTPS to `cloud-api.nan.builders` on the default port, replaces any script-supplied `Cookie`
+    header, and builds the header per request URL from the session's cookie records, re-applying domain, path,
+    secure, and expiry: a cookie scoped to `/api/usage` never reaches `/api/billing`, and an expired cookie is dropped.
+    Requests go out through an ephemeral URLSession with no cookie storage that refuses every redirect, including a
+    same-origin HTTPS redirect, so a 3xx surfaces to the script as a rejected session instead of being followed with
+    the cookie attached.
+  - **Validated caching.** An imported session is stored — only its NaN Builders cookie records, in a dedicated cache
+    scope — after its quota response succeeds. No generic flat-header cookie reader can replay it.
+  - **Rejection recovery.** A 401, 403, or refused redirect on the quota request rejects the session: a cached
+    session is evicted before the next candidate is tried, so a rejected session is never replayed; an imported
+    session is skipped. A non-credential failure (rate limit, 5xx, parse failure) stops immediately without caching.
 
-- Required: `GET https://<api-host>/api/usage/quota`
-- Best-effort: `GET https://<api-host>/api/billing` (subscription plan flags)
-- Optional: `GET https://<api-host>/api/billing/credits` (Helmcode Cloud prepaid balance; NaN Builders has no
-  prepaid balance — the membership subscription has none, so the endpoint answers 404 there)
-- Request context: the dashboard Cookie header plus the selected deployment's `Origin` and `Referer` headers.
-- Tenant selection is validated: in Automatic mode cached sessions (newest first) and imported sessions
-  (Helmcode Cloud first) are candidates; a rejected candidate's cache scope is evicted and the next candidate
-  is tried, and nothing is committed until a quota request answers 200. With `--verbose` the CLI prints the
-  boundary per request (host, path, cookie names, and excluded expired/path-mismatched cookies — never values).
+With `--verbose` the CLI prints the boundary per request: host, path, and the cookie names sent, with expired,
+path-excluded, and other-host cookies listed by name — never values.
 
 The quota response provides `periodStart` and a `models` array. CodexBar maps each positive `cap` against
-`tokensUsed`; `creditTokens` is included in the usage detail when present. Each model entry's own `periodEnd`
-drives its reset date, falling back to the first day of the month after `periodStart`. Entries carrying a
-`windowHours` rolling window belong to the premium tier ("GLM 5.3 premium"); when the billing response reports
-`premium == false` those entries are hidden, and a rolling window renders with its window length
-(`windowHours * 60` minutes). The billing response is otherwise unused for display in this round. The credits
-endpoint reports `balanceMicros`, converted at one million micros per currency unit.
+`tokensUsed`; `creditTokens` is included in the usage detail when present. Each model entry's own `periodEnd` drives
+its reset date, falling back to the first day of the month after `periodStart`. Entries carrying a `windowHours`
+rolling window belong to the premium tier. They are shown only when `/api/billing` reports `premium == true`; when
+billing is unavailable, fails to parse, or omits the flag, they stay hidden, as the dashboard hides tiers that are not
+in the plan. `windowHours` must be a whole number of hours from 1 through 8784 (one leap year) before it is projected
+to minutes; any other value fails the quota visibly.
 
-These are endpoints used by the current Helmcode dashboard rather than a versioned public billing API. Quota parsing
-therefore fails visibly if its required response changes. Billing and credit lookups and parsing are best-effort so a
-billing surface change cannot hide otherwise valid model quota.
+These are endpoints used by the current NaN Builders dashboard rather than a versioned public API. Quota parsing
+therefore fails visibly if its required response changes. The billing lookup is best-effort so a billing surface
+change cannot hide otherwise valid model quota.
 
 ## Troubleshooting
 
-- **No dashboard session found:** sign in to the dashboard for your selected deployment in Chrome, then trigger a
-  manual refresh in CodexBar.
+- **No dashboard session found:** sign in to cloud.nan.builders in Chrome, then trigger a manual refresh in CodexBar.
 - **Session expired:** sign in again, or replace the manually configured Cookie header.
-- **Automatic picked the wrong tenant:** pin the tenant under **Settings → Providers → Helmcode → Deployment**;
-  the cookie import and
-  endpoints follow the selected deployment.
-- **Quota works but balance is absent:** the credits request is deliberately optional; refresh later or inspect the
-  Helmcode dashboard to confirm the billing surface is available for the account.
-- **Using Helmcode through OpenCode:** OpenCode usage can still be tracked by its own CodexBar integration, but that
-  does not expose Helmcode account quota or prepaid balance. Enable this provider to see the Helmcode-side allowance.
+- **Premium tiers are missing:** they appear only when billing confirms a premium subscription; refresh later if the
+  billing request failed.
+- **The pasted capture is from another site:** copy the cURL capture from a `cloud.nan.builders` or
+  `cloud-api.nan.builders` request.

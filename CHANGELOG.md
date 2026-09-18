@@ -2,6 +2,9 @@
 
 ## 0.60.6 — Unreleased
 
+### Added
+- NaN Builders: add a dashboard-session provider showing per-model monthly token quotas and reset timing, with quota and billing requests in a bundled JavaScript provider and a native adapter that attaches the Chrome-imported or pasted session per request path and expiry, refuses redirects, and caches a session only after it validates (#3422).
+
 ### Fixed
 - Azure OpenAI: select OpenAI-compatible v1 in Settings with a shared app/CLI override that preserves the default environment behavior (#3705). Thanks @UndreamerC!
 - Sharing: retain recognized gateway model families in shared cards and copied statistics, preserving provider attribution and excluding raw namespaces and private model names (#3713). Thanks @Chipagosfinest!
@@ -313,9 +316,6 @@
 - **Faster Codex cost-history refreshes**: skip raw token-history reads for unchanged sessions while preserving exact pricing, reasoning totals, and fork accounting (#3297).
 - **Cached custom menu-bar text**: reuse plain text layouts while preserving native highlighting, spacing, display scaling, and colored emoji (#3110).
 - **More reliable usage displays**: show exhausted automatic quotas correctly, accept Kiro plan summaries, and recover rejected Kimi web sessions (#3349, #3359, #3414).
-
-### Added
-- Helmcode: add a dashboard-session provider showing per-model monthly token quotas, monthly reset timing, and the prepaid credit balance, with Helmcode Cloud and NaN Builders deployments, deployment-scoped Chrome cookie import, a persisted validated session for later refreshes, and a manual Cookie fallback (#3422).
 
 ### Fixed
 - Codex cost: skip loading raw token histories for unchanged sessions while preserving exact request pricing, reasoning totals, and fork accounting; concurrent cache changes safely request a retry (#3297). Thanks @estevecastells!
