@@ -64,7 +64,7 @@ enum ProviderImplementationManifest {
         PoeProviderImplementation(),
         ChutesProviderImplementation(),
         NeuralWattProviderImplementation(),
-        HelmcodeProviderImplementation(),
+        NanBuildersProviderImplementation(),
         ClawRouterProviderImplementation(),
         LongCatProviderImplementation(),
         Sub2APIProviderImplementation(),

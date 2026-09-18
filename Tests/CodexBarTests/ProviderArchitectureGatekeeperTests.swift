@@ -154,8 +154,8 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        #expect(widgetFingerprint == 10_556_255_782_031_788_726)
-        #expect(burnDownFingerprint == 11_591_208_378_126_832_255)
+        #expect(widgetFingerprint == 15_221_831_845_280_569_761)
+        #expect(burnDownFingerprint == 12_569_882_767_437_623_549)
     }
 
     @Test
@@ -168,7 +168,7 @@ struct ProviderArchitectureGatekeeperTests {
         }
 
         #expect(descriptors.count == 39)
-        #expect(fingerprint == 5_366_928_960_248_054_770)
+        #expect(fingerprint == 16_099_983_986_855_086_142)
     }
 
     @Test

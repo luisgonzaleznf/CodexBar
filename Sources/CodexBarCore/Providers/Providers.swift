@@ -78,7 +78,7 @@ public enum UsageProvider: String, CaseIterable, Sendable, Codable {
     case poe
     case chutes
     case neuralwatt
-    case helmcode
+    case nanbuilders
     case clawrouter
     case longcat
     case sub2api

@@ -3,11 +3,11 @@ import Foundation
 #if os(macOS)
 import SweetCookieKit
 
-public enum HelmcodeCookieImporter {
-    private static let log = CodexBarLog.logger(LogCategories.provider(.helmcode, scope: "cookie"))
+public enum NanBuildersCookieImporter {
+    private static let log = CodexBarLog.logger(LogCategories.provider(.nanbuilders, scope: "cookie"))
     private static let cookieClient = BrowserCookieClient()
     private static let cookieImportOrder: BrowserCookieImportOrder =
-        ProviderDefaults.metadata[.helmcode]?.browserCookieOrder ?? Browser.defaultImportOrder
+        ProviderDefaults.metadata[.nanbuilders]?.browserCookieOrder ?? Browser.defaultImportOrder
 
     public struct SessionInfo: Sendable {
         public let cookies: [HTTPCookie]
@@ -20,7 +20,6 @@ public enum HelmcodeCookieImporter {
     }
 
     public static func importSessions(
-        deployment: HelmcodeDeployment = .helmcode,
         browserDetection: BrowserDetection = BrowserDetection(),
         logger: ((String) -> Void)? = nil) throws -> [SessionInfo]
     {
@@ -28,10 +27,7 @@ public enum HelmcodeCookieImporter {
         let candidates = self.cookieImportOrder.cookieImportCandidates(using: browserDetection)
         for browserSource in candidates {
             do {
-                try sessions.append(contentsOf: self.importSessions(
-                    from: browserSource,
-                    deployment: deployment,
-                    logger: logger))
+                try sessions.append(contentsOf: self.importSessions(from: browserSource, logger: logger))
             } catch {
                 BrowserCookieAccessGate.recordIfNeeded(error)
                 self.emit(
@@ -40,16 +36,15 @@ public enum HelmcodeCookieImporter {
             }
         }
 
-        guard !sessions.isEmpty else { throw HelmcodeUsageError.missingCookies(deployment) }
+        guard !sessions.isEmpty else { throw NanBuildersUsageError.missingCookies }
         return sessions
     }
 
     public static func importSessions(
         from browserSource: Browser,
-        deployment: HelmcodeDeployment = .helmcode,
         logger: ((String) -> Void)? = nil) throws -> [SessionInfo]
     {
-        let query = BrowserCookieQuery(domains: deployment.cookieDomains)
+        let query = BrowserCookieQuery(domains: NanBuildersEndpoints.cookieDomains)
         let log: (String) -> Void = { message in self.emit(message, logger: logger) }
         let sources = try self.cookieClient.codexBarRecords(
             matching: query,
@@ -62,18 +57,18 @@ public enum HelmcodeCookieImporter {
             guard !group.isEmpty else { return nil }
             let records = self.mergeRecords(group)
             let cookies = Self.makeCookies(from: records)
-            guard HelmcodeCookieHeader.header(from: cookies, for: deployment.quotaURL) != nil else {
+            guard NanBuildersCookieHeader.header(from: cookies, for: NanBuildersEndpoints.quotaURL) != nil else {
                 return nil
             }
             let label = self.mergedLabel(for: group)
-            log("Found \(deployment.displayName) dashboard cookies in \(label)")
+            log("Found NaN Builders dashboard cookies in \(label)")
             return SessionInfo(cookies: cookies, sourceLabel: label)
         }
     }
 
     /// Builds request cookies while preserving the browser's domain scope. SweetCookieKit normalizes
     /// record domains without the leading dot, so domain-scoped cookies must re-add it or the
-    /// subdomain header match in `HelmcodeCookieHeader` would drop them.
+    /// subdomain header match in `NanBuildersCookieHeader` would drop them.
     static func makeCookies(from records: [BrowserCookieRecord]) -> [HTTPCookie] {
         records.compactMap { record in
             guard !record.domain.isEmpty else { return nil }
@@ -102,18 +97,14 @@ public enum HelmcodeCookieImporter {
     }
 
     public static func hasSession(
-        deployment: HelmcodeDeployment = .helmcode,
         browserDetection: BrowserDetection = BrowserDetection(),
         logger: ((String) -> Void)? = nil) -> Bool
     {
-        (try? !self.importSessions(
-            deployment: deployment,
-            browserDetection: browserDetection,
-            logger: logger).isEmpty) ?? false
+        (try? !self.importSessions(browserDetection: browserDetection, logger: logger).isEmpty) ?? false
     }
 
     private static func emit(_ message: String, logger: ((String) -> Void)?) {
-        logger?("[helmcode-cookie] \(message)")
+        logger?("[nanbuilders-cookie] \(message)")
         self.log.debug(message)
     }
 
